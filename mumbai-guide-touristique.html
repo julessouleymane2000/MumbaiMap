@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mumbai — Guide Touristique Interactif</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --accent: #C0392B;
+  --gold: #D4A520;
+  --dark: #1A1208;
+  --surface: #FDFAF6;
+  --muted: #7A6E5F;
+}
+
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'DM Sans', sans-serif; background: var(--dark); }
+
+#map { position: fixed; inset: 0; z-index: 0; }
+
+/* TOPBAR */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 56px;
+  background: rgba(26,18,8,0.92);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  display: flex; align-items: center; padding: 0 20px; gap: 14px;
+  z-index: 1000; border-bottom: 1px solid rgba(255,255,255,0.07);
+}
+#topbar-title { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 700; color: #fdfaf6; flex-shrink: 0; }
+#topbar-title em { font-style: italic; color: var(--gold); }
+#topbar-sub { font-size: 11px; color: rgba(255,255,255,0.4); flex-shrink: 0; }
+#poi-pills { display: flex; gap: 6px; margin-left: auto; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+#poi-pills::-webkit-scrollbar { display: none; }
+.pill {
+  flex-shrink: 0; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 20px; padding: 4px 11px; font-size: 11px; color: rgba(255,255,255,0.7);
+  cursor: pointer; transition: all 0.18s; white-space: nowrap; font-family: 'DM Sans', sans-serif;
+}
+.pill:hover { background: rgba(255,255,255,0.15); color: #fff; }
+.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* SLIDE PANEL */
+#panel {
+  position: fixed; top: 56px; right: 0; bottom: 0; width: 400px;
+  background: var(--surface);
+  box-shadow: -8px 0 48px rgba(0,0,0,0.28);
+  transform: translateX(110%);
+  transition: transform 0.42s cubic-bezier(0.32,0.72,0,1);
+  z-index: 900; display: flex; flex-direction: column; overflow: hidden;
+}
+#panel.open { transform: translateX(0); }
+
+#panel-img-wrap { position: relative; flex-shrink: 0; height: 240px; overflow: hidden; background: #2a2018; }
+#panel-img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity 0.35s; }
+#panel-img-gradient {
+  position: absolute; inset: 0;
+  background: linear-gradient(to top, rgba(26,18,8,0.85) 0%, rgba(26,18,8,0.1) 55%, transparent 100%);
+}
+#panel-img-top {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between; align-items: flex-start; padding: 14px;
+}
+#panel-num-badge {
+  width: 32px; height: 32px; background: var(--accent); color: #fff;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+}
+#close-btn {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(255,255,255,0.92); border: none; cursor: pointer;
+  font-size: 14px; display: flex; align-items: center; justify-content: center;
+  color: #333; box-shadow: 0 2px 8px rgba(0,0,0,0.22); transition: background 0.15s;
+}
+#close-btn:hover { background: #fff; }
+#panel-img-bottom { position: absolute; bottom: 0; left: 0; right: 0; padding: 14px 16px; }
+#panel-img-cat {
+  display: inline-block; font-size: 9px; font-weight: 600; letter-spacing: 1.8px;
+  text-transform: uppercase; color: var(--gold);
+  background: rgba(26,18,8,0.55); padding: 3px 9px; border-radius: 10px;
+  border: 1px solid rgba(212,165,32,0.35); margin-bottom: 5px;
+}
+#panel-img-name {
+  font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 700;
+  color: #fff; line-height: 1.15; text-shadow: 0 1px 8px rgba(0,0,0,0.5);
+}
+
+/* Panel body */
+#panel-body { flex: 1; overflow-y: auto; padding: 18px 20px 24px; scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.08) transparent; }
+
+.info-row {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 13px; color: var(--muted); padding: 8px 0;
+  border-bottom: 1px solid rgba(0,0,0,0.055);
+}
+.info-icon { font-size: 15px; width: 20px; text-align: center; flex-shrink: 0; }
+.stars { color: var(--gold); font-size: 14px; letter-spacing: 1px; }
+#panel-rval { color: var(--muted); }
+
+#panel-desc {
+  font-size: 14px; line-height: 1.78; color: #3a2e20;
+  margin: 14px 0 18px; padding-top: 14px;
+  border-top: 1px solid rgba(0,0,0,0.07);
+}
+#panel-link {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 12px; font-weight: 500; color: var(--accent);
+  text-decoration: none; border: 1px solid rgba(192,57,43,0.28);
+  padding: 9px 18px; border-radius: 24px; transition: all 0.18s;
+  font-family: 'DM Sans', sans-serif;
+}
+#panel-link:hover { background: rgba(192,57,43,0.06); border-color: var(--accent); }
+
+/* Panel nav */
+#panel-nav {
+  flex-shrink: 0; display: flex; border-top: 1px solid rgba(0,0,0,0.07);
+  background: #fff; padding: 4px;
+}
+.pnav-btn {
+  flex: 1; padding: 10px 8px; background: none; border: none; cursor: pointer;
+  font-size: 12px; color: var(--muted); font-family: 'DM Sans', sans-serif;
+  border-radius: 8px; transition: background 0.15s;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+}
+.pnav-btn:hover:not(:disabled) { background: rgba(0,0,0,0.04); color: var(--dark); }
+.pnav-btn:disabled { opacity: 0.25; cursor: default; }
+
+/* Custom markers */
+.cmarker { cursor: pointer; }
+.cmarker-pin {
+  width: 34px; height: 34px;
+  background: var(--accent);
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  border: 3px solid #fff;
+  box-shadow: 0 3px 14px rgba(192,57,43,0.55);
+  display: flex; align-items: center; justify-content: center;
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+.cmarker-pin span {
+  transform: rotate(45deg);
+  color: #fff; font-size: 12px; font-weight: 600;
+  font-family: 'DM Sans', sans-serif; line-height: 1;
+}
+.cmarker-active .cmarker-pin {
+  background: #1a1208;
+  box-shadow: 0 4px 18px rgba(26,18,8,0.55);
+  transform: rotate(-45deg) scale(1.18);
+}
+
+/* Leaflet */
+.leaflet-control-zoom { border: none !important; box-shadow: 0 2px 14px rgba(0,0,0,0.15) !important; }
+.leaflet-control-zoom a { color: var(--dark) !important; }
+.leaflet-control-attribution { font-size: 9px !important; }
+
+/* HINT */
+#hint {
+  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+  background: rgba(26,18,8,0.88); backdrop-filter: blur(8px);
+  color: rgba(255,255,255,0.88); font-size: 12px; padding: 9px 22px;
+  border-radius: 22px; border: 1px solid rgba(255,255,255,0.1);
+  z-index: 800; pointer-events: none; white-space: nowrap;
+  animation: fadeHint 5s ease forwards;
+}
+@keyframes fadeHint { 0%,65%{opacity:1} 100%{opacity:0} }
+
+@media (max-width: 640px) {
+  #panel { width: 100%; }
+  #poi-pills { display: none; }
+  #panel-img-wrap { height: 200px; }
+}
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div id="topbar">
+  <div>
+    <div id="topbar-title">Mumbai <em>·</em> Guide Touristique</div>
+    <div id="topbar-sub">Cliquez sur un marqueur pour explorer</div>
+  </div>
+  <div id="poi-pills"></div>
+</div>
+
+<div id="panel">
+  <div id="panel-img-wrap">
+    <img id="panel-img" src="" alt=""/>
+    <div id="panel-img-gradient"></div>
+    <div id="panel-img-top">
+      <div id="panel-num-badge"></div>
+      <button id="close-btn" onclick="closePanel()">✕</button>
+    </div>
+    <div id="panel-img-bottom">
+      <div id="panel-img-cat"></div>
+      <div id="panel-img-name"></div>
+    </div>
+  </div>
+  <div id="panel-body">
+    <div class="info-row">
+      <span class="info-icon">⭐</span>
+      <span class="stars" id="panel-stars"></span>
+      <span id="panel-rval"></span>
+    </div>
+    <div class="info-row" style="border-bottom:none">
+      <span class="info-icon">🕐</span>
+      <span id="panel-hours"></span>
+    </div>
+    <div id="panel-desc"></div>
+    <a id="panel-link" href="#" target="_blank" rel="noopener noreferrer">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      <span id="panel-link-label"></span>
+    </a>
+  </div>
+  <div id="panel-nav">
+    <button class="pnav-btn" id="prev-btn" onclick="navigate(-1)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      Précédent
+    </button>
+    <button class="pnav-btn" id="next-btn" onclick="navigate(1)">
+      Suivant
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+  </div>
+</div>
+
+<div id="hint">Cliquez sur un marqueur rouge pour découvrir Mumbai</div>
+
+<script>
+const pois = [
+  { name:"Gateway of India", cat:"Monument Historique", icon:"🏛", rating:4.6, rcount:"379 921 avis", hours:"Ouvert 24h/24 · Entrée libre", desc:"Édifiée en 1924 pour commémorer la visite du roi George V, cette arche de basalte de 26 mètres est le symbole incontournable de Mumbai. Face à la mer d'Arabie, elle offre une vue imprenable sur le Taj Mahal Palace Hotel. L'atmosphère y est particulièrement vivante le soir.", lat:18.9220, lng:72.8347, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Mumbai_03-2016_30_Gateway_of_India.jpg/1280px-Mumbai_03-2016_30_Gateway_of_India.jpg", link:"https://en.wikipedia.org/wiki/Gateway_of_India", linkLabel:"Lire sur Wikipédia" },
+  { name:"Grottes d'Elephanta", cat:"Patrimoine Mondial UNESCO", icon:"🗿", rating:4.3, rcount:"40 141 avis", hours:"Mar–Dim : 9h–17h · Fermé lundi", desc:"Accessible par ferry depuis le Gateway of India (≈1h), cet ensemble de grottes rupestres du Ve siècle abrite des sculptures monumentales dédiées à Shiva, dont le célèbre Trimurti de 6 mètres. Un chef-d'œuvre classé au patrimoine mondial de l'UNESCO.", lat:18.9633, lng:72.9315, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Elephanta_Caves_-_Trimurti.jpg/1280px-Elephanta_Caves_-_Trimurti.jpg", link:"https://whc.unesco.org/en/list/244/", linkLabel:"Voir sur UNESCO.org" },
+  { name:"Chhatrapati Shivaji Terminus", cat:"Architecture · Gare UNESCO", icon:"🚉", rating:4.5, rcount:"90 897 avis", hours:"Ouvert 24h/24", desc:"Anciennement Victoria Terminus, cette gare ferroviaire de 1887 est un chef-d'œuvre du style victorien gothique mêlé d'influences indiennes. Ses tours, dômes et gargouilles en font un monument à part entière classé UNESCO. Une visite incontournable même sans prendre le train.", lat:18.9398, lng:72.8354, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/7/7d/Mumbai_CST_station.jpg/1280px-Mumbai_CST_station.jpg", link:"https://whc.unesco.org/en/list/945/", linkLabel:"Voir sur UNESCO.org" },
+  { name:"Marine Drive", cat:"Promenade Côtière", icon:"🌊", rating:4.7, rcount:"Très populaire", hours:"Accessible à toute heure · Entrée libre", desc:"Surnommée le \"Collier de la Reine\", cette promenade de 3,6 km longe la côte en arc de cercle. Le soir, ses lampadaires forment un magnifique collier de lumières. C'est le lieu de promenade favori des Mumbaikars, particulièrement au coucher du soleil.", lat:18.9442, lng:72.8233, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Marine_Drive_Mumbai_Aerial.jpg/1280px-Marine_Drive_Mumbai_Aerial.jpg", link:"https://en.wikipedia.org/wiki/Marine_Drive,_Mumbai", linkLabel:"Lire sur Wikipédia" },
+  { name:"Colaba Causeway", cat:"Shopping · Marché de Rue", icon:"🛍", rating:4.4, rcount:"1 231 avis", hours:"Tous les jours : 10h–22h environ", desc:"Artère commerçante animée du quartier de Colaba, ce marché de rue à ciel ouvert regorge de vêtements tendance, bijoux et souvenirs. À deux pas du Gateway of India, c'est l'endroit idéal pour s'immerger dans l'effervescence de la ville. Le marchandage est de rigueur !", lat:18.9246, lng:72.8321, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/2/2c/Colaba_Causeway.jpg/1280px-Colaba_Causeway.jpg", link:"https://en.wikipedia.org/wiki/Colaba_Causeway", linkLabel:"Lire sur Wikipédia" },
+  { name:"Haji Ali Dargah", cat:"Lieu de Culte · Mausolée XVe s.", icon:"🕌", rating:4.4, rcount:"20 595 avis", hours:"Tous les jours : 6h–21h45", desc:"Posé sur un îlot au milieu de la mer d'Arabie, ce mausolée indo-islamique du XVe siècle est relié à la côte par une étroite jetée submersible à marée haute. La promenade sur la chaussée, bercée par le bruit des vagues, est une expérience unique.", lat:18.9828, lng:72.8090, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/7/77/Haji_Ali_Dargah%2C_Mumbai.jpg/1280px-Haji_Ali_Dargah%2C_Mumbai.jpg", link:"https://en.wikipedia.org/wiki/Haji_Ali_Dargah", linkLabel:"Lire sur Wikipédia" },
+  { name:"Temple Siddhivinayak", cat:"Temple Hindou · Pèlerinage", icon:"🛕", rating:4.8, rcount:"129 295 avis", hours:"Tous les jours : 7h–19h", desc:"L'un des temples les plus vénérés de Mumbai, dédié à Ganesh, dieu de la prospérité. Des milliers de fidèles s'y rendent chaque jour. L'atmosphère spirituelle est saisissante, et le temple, orné de marbre blanc et sculptures en teck, est magnifiquement décoré.", lat:19.0170, lng:72.8304, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/Siddhivinayak_Temple_Mumbai.jpg/800px-Siddhivinayak_Temple_Mumbai.jpg", link:"https://en.wikipedia.org/wiki/Siddhivinayak_Temple", linkLabel:"Lire sur Wikipédia" },
+  { name:"Dharavi", cat:"Quartier · Expérience Culturelle", icon:"🏘", rating:4.2, rcount:"Visite guidée recommandée", hours:"Visites guidées : 9h–18h", desc:"L'un des quartiers les plus denses d'Asie, rendu célèbre par Slumdog Millionaire. Loin des clichés, Dharavi est un centre économique bouillonnant avec des milliers de petites industries. Les tours guidés éthiques permettent de découvrir une communauté résiliente.", lat:19.0380, lng:72.8538, img:"https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Dharavi-_an_aerial_view.jpg/1280px-Dharavi-_an_aerial_view.jpg", link:"https://en.wikipedia.org/wiki/Dharavi", linkLabel:"Lire sur Wikipédia" }
+];
+
+// Wait for Leaflet to be ready
+window.addEventListener('load', function() {
+  const map = L.map('map', {
+    center: [18.975, 72.826],
+    zoom: 13,
+    zoomControl: false
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    maxZoom: 19,
+    subdomains: 'abcd'
+  }).addTo(map);
+
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  let current = -1;
+  const markers = [];
+
+  function makeIcon(i, active) {
+    return L.divIcon({
+      className: '',
+      html: `<div class="cmarker${active ? ' cmarker-active' : ''}"><div class="cmarker-pin"><span>${i+1}</span></div></div>`,
+      iconSize: [34, 34],
+      iconAnchor: [17, 34],
+    });
+  }
+
+  function starsHtml(r) {
+    let s = '';
+    for (let i = 0; i < Math.floor(r); i++) s += '★';
+    if (r % 1 >= 0.4) s += '½';
+    return s;
+  }
+
+  // Create markers
+  pois.forEach((p, i) => {
+    const m = L.marker([p.lat, p.lng], { icon: makeIcon(i, false) }).addTo(map);
+    m.on('click', () => openPOI(i));
+    markers.push(m);
+  });
+
+  // Pills
+  const pc = document.getElementById('poi-pills');
+  pois.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.className = 'pill';
+    b.textContent = p.icon + ' ' + p.name.split(' ')[0];
+    b.onclick = () => openPOI(i);
+    pc.appendChild(b);
+  });
+
+  window.openPOI = function(i) {
+    current = i;
+    const p = pois[i];
+
+    markers.forEach((m, j) => m.setIcon(makeIcon(j, j === i)));
+    document.querySelectorAll('.pill').forEach((b, j) => b.classList.toggle('active', j === i));
+
+    // Pan with offset for panel
+    const isMobile = window.innerWidth <= 640;
+    map.setView([p.lat, p.lng], 15, { animate: true });
+    if (!isMobile) {
+      setTimeout(() => map.panBy([-180, 20], { animate: true }), 350);
+    }
+
+    const img = document.getElementById('panel-img');
+    img.style.opacity = '0'; img.style.display = 'block';
+    img.src = p.img;
+    img.onload = () => { img.style.opacity = '1'; };
+    img.onerror = () => { img.style.display = 'none'; };
+
+    document.getElementById('panel-num-badge').textContent = i + 1;
+    document.getElementById('panel-img-cat').textContent = p.cat;
+    document.getElementById('panel-img-name').textContent = p.name;
+    document.getElementById('panel-stars').textContent = starsHtml(p.rating);
+    document.getElementById('panel-rval').textContent = p.rating + ' · ' + p.rcount;
+    document.getElementById('panel-hours').textContent = p.hours;
+    document.getElementById('panel-desc').textContent = p.desc;
+    document.getElementById('panel-link').href = p.link;
+    document.getElementById('panel-link-label').textContent = p.linkLabel;
+    document.getElementById('prev-btn').disabled = i === 0;
+    document.getElementById('next-btn').disabled = i === pois.length - 1;
+    document.getElementById('panel-body').scrollTop = 0;
+    document.getElementById('panel').classList.add('open');
+  };
+
+  window.closePanel = function() {
+    document.getElementById('panel').classList.remove('open');
+    markers.forEach((m, j) => m.setIcon(makeIcon(j, false)));
+    document.querySelectorAll('.pill').forEach(b => b.classList.remove('active'));
+    current = -1;
+  };
+
+  window.navigate = function(dir) {
+    const n = current + dir;
+    if (n >= 0 && n < pois.length) openPOI(n);
+  };
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closePanel();
+    if (current >= 0 && e.key === 'ArrowRight') navigate(1);
+    if (current >= 0 && e.key === 'ArrowLeft') navigate(-1);
+  });
+
+  setTimeout(() => { const h = document.getElementById('hint'); if (h) h.remove(); }, 5000);
+});
+</script>
+</body>
+</html>
